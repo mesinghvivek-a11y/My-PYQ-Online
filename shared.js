@@ -189,3 +189,23 @@ QM.subjects=async()=>{const ck='cache:subjects';if(!navigator.onLine)return(awai
 QM.bank=async (row,onStale)=>{const k='bank:'+row.id,c=await QM.kvGet(k);const revision=JSON.stringify([row.path,row.version,row.updated_at]);if(c&&c.revision===revision)return c.data;try{const r=await deadline(fetch(C.SUPABASE_URL+'/storage/v1/object/public/banks/'+row.path+'?v='+encodeURIComponent(revision),{cache:'no-store'}),c?5000:20000);if(!r.ok)throw 0;const data=await deadline(r.json(),c?5000:20000);await tx('readwrite',s=>s.put({revision,data},k)).catch(()=>{});return data}catch(e){if(c){if(onStale)onStale();return c.data}throw e}};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)emit('resume')});addEventListener('pageshow',e=>{if(e.persisted)emit('resume')});
 })();
+
+/* One name per exam: "B.P.S.C.", "B.P. S.C." and "66th B.P.S.C. (Pre) (Re. Exam) 2020" all resolve to the family "B.P.S.C.".
+   Works on the label text, so banks that were imported earlier are fixed too. */
+window.QMExam=(function(){
+ const ALIAS={bpsc:'B.P.S.C.',bpcs:'B.P.S.C.',uppcs:'U.P.P.C.S.',mppcs:'M.P.P.C.S.',ias:'I.A.S.',uttarakhandpcs:'Uttarakhand P.C.S.',chhattisgarhpcs:'Chhattisgarh P.C.S.',jharkhandpcs:'Jharkhand P.C.S.',rasrts:'R.A.S./R.T.S.',uplowersub:'U.P. Lower Sub.',uplower:'U.P. Lower Sub.',uprooaro:'U.P. R.O./A.R.O.',upudaalda:'U.P. U.D.A./L.D.A.',uttarakhandudalda:'Uttarakhand U.D.A./L.D.A.',uttarakhandlowersub:'Uttarakhand Lower Sub.',uppscgic:'U.P.P.S.C. (GIC)',uppcsgic:'U.P.P.S.C. (GIC)',uppscri:'U.P.P.S.C. (R.I.)',uppcsri:'U.P.P.S.C. (R.I.)',upbeo:'U.P. B.E.O.',uppsc:'U.P.P.S.C.',upgic:'U.P.P.S.C. (GIC)',cs:'I.A.S.'};
+ const REG=new Map(),CACHE=new Map();
+ function clean(l){return String(l||'').replace(/Uttrakhand/ig,'Uttarakhand').replace(/Chh?att?is?h?garh/ig,'Chhattisgarh')
+  .replace(/(?<!\d)(?:19|20)\d{2}(?!\d)/g,' ').replace(/\s*[-–]\s*\d{2}\s*$/,' ').replace(/\b\d+(?:st|nd|rd|th)\b/gi,' ').replace(/\bRe[\s.\-]*Exam\b\.?/gi,' ')
+  .replace(/\b(?:Pre|Prelims?|Mains?|Spl|Special)\b\.?/gi,' ').replace(/\s\d{2}\s*$/,' ').replace(/[()\[\],;:\-]+/g,' ')
+  .replace(/\s*\/\s*/g,'/').replace(/\.{2,}/g,'.').replace(/\s+/g,' ').trim();}
+ function family(l){const raw=String(l==null?'':l).trim();if(CACHE.has(raw))return CACHE.get(raw);
+  const c=clean(raw),k=c.toLowerCase().replace(/[^a-z0-9]/g,'');let f;
+  if(!k)f=raw;else if(ALIAS[k])f=ALIAS[k];else{if(!REG.has(k))REG.set(k,c);f=REG.get(k);}
+  CACHE.set(raw,f);return f;}
+ /* one cell can hold several exams: split on ; | newline, on a year glued to the next name, and repair "Chhattisgarh P." + "C.S." */
+ function split(cell){return String(cell==null?'':cell).replace(/(Chh?att?is?h?garh\s*P\.)\s*[;|\n]+\s*(C\.S\.)/gi,'$1$2')
+  .replace(/((?:19|20)\d{2})(?=[A-Za-z])/g,'$1;').replace(/((?:19|20)\d{2})\s+(?=(?:Uttarakhand|Uttrakhand|Chh?att?is?h?garh|Jharkhand|[A-Z]\.[A-Z]\.))/g,'$1;')
+  .split(/[;|\n]+/).map(s=>s.trim()).filter(Boolean);}
+ return{family,split,of:t=>family((t&&(t.label||t.family))||'')};
+})();
