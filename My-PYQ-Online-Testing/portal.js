@@ -53,7 +53,7 @@ function matchQ(q){
 function setupMatch(q,ignoreChapter=false){
  const ex=examFilter.value,v=viewFilter.value,gp=groupFilter.value,yr=yearFilter.value,a=answers.get(q.id);
  if(!ignoreChapter&&chosenChapters.size&&!chosenChapters.has(q.chapterNo))return false;if(gp!=='all'&&q.group!==gp)return false;
- if((ex!=='all'||yr!=='all')&&!q.examTags.some(t=>(ex==='all'||(t.family||t.label)===ex)&&(yr==='all'||yrsOf(t).includes(+yr))))return false;
+ if((ex!=='all'||yr!=='all')&&!q.examTags.some(t=>(ex==='all'||QMExam.of(t)===ex)&&(yr==='all'||yrsOf(t).includes(+yr))))return false;
  if(v==='unattempted'&&a)return false;if(v==='incorrect'&&!(a&&a.grade==='wrong'))return false;if(v==='flagged'&&!flags.has(q.id))return false;
  if(v==='due'||v==='everwrong'||v==='weak'||v==='new'||v==='noted'){const s=QS[progressStorageKey(q.id)];if(v==='due'&&!(s&&s.d<=Date.now()))return false;if(v==='everwrong'&&!(s&&s.w))return false;if(v==='weak'&&!(s&&s.a&&s.c/s.a<.6))return false;if(v==='new'&&s)return false;if(v==='noted'&&!NOTES[q.id])return false;}
  return !search||hay(q).includes(search);
@@ -437,7 +437,7 @@ $('chapterList').onclick=e=>{
  fillChapters();userFilter();chooseRoute();
 };
 function populateFilters(){
- fillSel(examFilter,'All exams',[...new Set(DATA.questions.flatMap(q=>q.examTags.map(t=>t.family||t.label)).filter(Boolean))].sort((a,b)=>a.localeCompare(b)).map(x=>[x,x]));
+ fillSel(examFilter,'All exams',[...new Set(DATA.questions.flatMap(q=>q.examTags.map(t=>QMExam.of(t))).filter(Boolean))].sort((a,b)=>a.localeCompare(b)).map(x=>[x,x]));
  const ys=[...new Set(DATA.questions.flatMap(q=>q.examTags.flatMap(yrsOf)))].sort((a,b)=>a-b);
  fillSel(yearFilter,'All years',ys.map(y=>[String(y),String(y)]));yearFilter.disabled=!ys.length;
  const gs=DATA.groups||[];groupFilter.disabled=!gs.length;$('groupLbl').textContent='Section';
@@ -567,9 +567,9 @@ $('bkFile').addEventListener('change',async e=>{const f=e.target.files[0];e.targ
 
 /* add / import subject */
 const TEMPLATE={_readme:['Replace the sample content with your own and keep this structure. Save as .json and import it from Subject → Add subject.','subject (required): name shown in the subject list. subtitle, source and groupLabel are optional.','chapters (optional): [{ "no": 1, "title": "…", "group": "…" }]. "group" powers an extra filter (e.g. Physics / Chemistry / Biology, or Ancient / Medieval / Modern).','questions (required): chapter = chapter number (or chapter title); options = 2 to 6 choices (letters a–f are assigned in order); answer = a letter such as "b", or ["a","c"] when several options are correct. Leave answer out for an unscored question.','explanation and exams (for example "UPSC CSE (Pre) 2019") are optional; exam labels with a year feed the Exam and Year filters. This _readme key is ignored.'],format:'quizmaster-subject-v1',subject:'General Science',subtitle:'NCERT based · Class 6–10',groupLabel:'Branch',chapters:[{no:1,title:'Motion and Force',group:'Physics'},{no:2,title:'Acids, Bases and Salts',group:'Chemistry'}],questions:[{chapter:1,question:'The SI unit of force is –',options:['Joule','Newton','Watt','Pascal'],answer:'b',explanation:'Force is measured in newton (N).',exams:['UPSC CSE (Pre) 2019']},{chapter:2,question:'Which of the following are acids?\n1. HCl\n2. NaOH\n3. H2SO4',options:['1 and 2','2 only','1 and 3','1, 2 and 3'],answer:'c',explanation:'NaOH is a base.',exams:[]},{chapter:1,question:'Select all vector quantities.',options:['Speed','Velocity','Displacement','Mass'],answer:['b','c'],explanation:'Velocity and displacement have direction.'}]};
-function examTag(l){const ys=new Set();String(l).replace(/\b((?:19|20)\d{2})\b/g,(_,y)=>ys.add(+y));
- const fam=String(l).replace(/\b(?:19|20)\d{2}\b/g,' ').replace(/\b\d+(?:st|nd|rd|th)\b/gi,' ').replace(/\b(?:Pre|Prelims?|Mains?|Spl|Special|Re-?Exam)\b\.?/gi,' ').replace(/[()\[\],;:-]+/g,' ').replace(/\s+/g,' ').trim();
- return{label:String(l),family:fam||String(l),stage:'',year:ys.size?[...ys][0]:0,years:[...ys]};}
+function examTag(l){const ys=new Set();String(l).replace(/\b((?:19|20)\d{2})(?!\d)/g,(_,y)=>ys.add(+y));
+ if(!ys.size){const m=String(l).match(/\s(\d{2})\s*$/);if(m){const n=+m[1];ys.add(n<=30?2000+n:1900+n);}}
+ return{label:String(l),family:QMExam.family(l),stage:'',year:ys.size?[...ys][0]:0,years:[...ys]};}
 /* ===== v3: Excel import/export · smart revision · notes · mock tests · goals & charts ===== */
 const INTERVALS=[0,1,3,7,16,35],dayKey=(t=Date.now())=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
 let QS={},NOTES={},NTS={},DAILY={},PREFS={goal:30},_ps=null;
@@ -712,7 +712,7 @@ function rowsToRaw(rows,info){
   const ch=g(col.ch)||lastCh,gr=g(col.gr)||(g(col.ch)?'':lastGr);lastCh=ch;lastGr=gr||lastGr;if(g(col.ch)&&!g(col.gr))lastGr='';
   const opts=oi.map(g);let n=opts.length;while(n>0&&!opts[n-1])n--;
   const ans=g(col.an).toLowerCase().replace(/[().]/g,'').split(/[\s,;&\/]+/).filter(x=>x&&x!=='and').map(x=>/^[1-6]$/.test(x)?'abcdef'[+x-1]:x);
-  let ex=g(col.exam).split(/[;|\n]+/).map(s=>s.trim()).filter(Boolean);const y=g(col.yr).match(/(?:19|20)\d{2}/);
+  let ex=QMExam.split(g(col.exam)).map(s=>s.trim()).filter(Boolean);const y=g(col.yr).match(/(?:19|20)\d{2}/);
   if(y)ex=ex.length?ex.map(s=>/(?:19|20)\d{2}/.test(s)?s:s+' '+y[0]):['PYQ '+y[0]];
   qs.push({_row:i+1,paper:g(col.paper)?{id:g(col.paper),no:Number(g(col.pno))||0,total:Number(g(col.ptotal))||0}:undefined,questionId:g(col.qid),chapter:ch||undefined,group:gr,question:g(col.q),options:opts.slice(0,n),answer:ans,explanation:g(col.ex),exams:ex});}
  return{raw:{subject:info.subject||'',subtitle:info.subtitle||'',groupLabel:info.groupLabel||'',questions:qs}};}
@@ -1172,7 +1172,8 @@ function onPh(m){const H=LIVE;if(!H||!H.cfg?.ids||!byId.has(H.cfg.ids[m.i]))retu
  H.watchMs=m.watchMs??H.watchMs??0;H.watchAnchor=Date.now();H.ci=m.i;H.ph=m.ph;H.end=Date.now()+m.rem;H.cpicks=m.picks;H.pz=m.pz;H.pr=m.rem;
  if(m.ph==='reveal'&&H.cfg.mode==='practice'){const qq=H.cfg.ids[m.i],a=answers.get(qq);if(!a)FORCE.add(qq);else if(a.grade==='pending'){const g=gradeOf(byId.get(qq),a);answers.set(qq,{...a,grade:g});recordResult(byId.get(qq),g);}}
  if(current!==m.i){current=m.i;selected=null;scrollTo({top:0});}
- if(redraw)render();else{liveUI();syncBar(currentQ());paint();}}
+ if(redraw)render();else{liveUI();syncBar(currentQ());paint();}
+ if(redraw&&m.ph==='reveal'&&H.cfg.mode==='practice'){const qq=H.cfg.ids[m.i],x=answers.get(qq);if(x&&x.grade==='wrong'&&!((sess&&sess.confidence)||{})[qq])confPopShow(byId.get(qq));}}
 function finish(){const H=LIVE,ids=H.cfg.ids,neg=H.cfg.neg||0,rows=[],pk={};
  ids.forEach(id=>{pk[id]=Object.create(null);const pm=H.picks.get(id);if(pm)pm.forEach((v,n)=>{if(H.roster.has(n))pk[id][n]=v.sel;});});
  names().forEach(n=>{let c=0,w=0,t=0,att=0;ids.forEach(id=>{const v=H.picks.get(id)&&H.picks.get(id).get(n);if(!v)return;att++;t+=v.ms||0;const g=gradeOf(byId.get(id),{sel:v.sel});if(g==='correct')c++;else if(g==='wrong')w++;});rows.push({n,c,w,u:ids.length-att,t,s:Math.round((c*(H.cfg.marks||1)-w*neg)*100)/100});});

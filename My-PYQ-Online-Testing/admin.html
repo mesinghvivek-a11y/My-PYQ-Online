@@ -163,9 +163,9 @@ async function publish({id,name,subtitle,status,eta,data,expectedPath}){const ro
  if(error){toast(error.message);return false}const sectionCount=new Set(data.chapters.map(c=>c.group).filter(Boolean)).size;toast('Published “'+name+'” · '+sectionCount+' sections · '+data.chapters.length+' chapters · '+data.questions.length+' questions.');await loadAll();return true}
 /* ---- Excel importer (same converter as the test portal) ---- */
 const h32=s=>{let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return(h>>>0).toString(36);};
-function examTag(l){const ys=new Set();String(l).replace(/\b((?:19|20)\d{2})\b/g,(_,y)=>ys.add(+y));
- const fam=String(l).replace(/\b(?:19|20)\d{2}\b/g,' ').replace(/\b\d+(?:st|nd|rd|th)\b/gi,' ').replace(/\b(?:Pre|Prelims?|Mains?|Spl|Special|Re-?Exam)\b\.?/gi,' ').replace(/[()\[\],;:-]+/g,' ').replace(/\s+/g,' ').trim();
- return{label:String(l),family:fam||String(l),stage:'',year:ys.size?[...ys][0]:0,years:[...ys]};}
+function examTag(l){const ys=new Set();String(l).replace(/\b((?:19|20)\d{2})(?!\d)/g,(_,y)=>ys.add(+y));
+ if(!ys.size){const m=String(l).match(/\s(\d{2})\s*$/);if(m){const n=+m[1];ys.add(n<=30?2000+n:1900+n);}}
+ return{label:String(l),family:QMExam.family(l),stage:'',year:ys.size?[...ys][0]:0,years:[...ys]};}
 
 async function inflateRaw(u8){const ds=new DecompressionStream('deflate-raw'),w=ds.writable.getWriter();w.write(u8);w.close();return new Uint8Array(await new Response(ds.readable).arrayBuffer());}
 function unzip(buf){const u8=new Uint8Array(buf),dv=new DataView(buf);let e=u8.length-22;while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw new Error('This is not a valid .xlsx file.');
@@ -223,7 +223,7 @@ function rowsToRaw(rows,info){
   if(!g(col.q)&&!g(col.img)&&!oi.some(k=>g(k))&&!oim.some(k=>g(k)))continue;
   const opts=oi.map(g),oimgs=oim.map(g);let n=opts.length;while(n>0&&!opts[n-1]&&!oimgs[n-1])n--;
   const ans=normAns(g(col.an),opts.slice(0,n));
-  let ex=g(col.exam).split(/[;|\n]+/).map(s=>s.trim()).filter(Boolean);const y=g(col.yr).match(/(?:19|20)\d{2}/);
+  let ex=QMExam.split(g(col.exam)).map(s=>s.trim()).filter(Boolean);const y=g(col.yr).match(/(?:19|20)\d{2}/);
   if(y)ex=ex.length?ex.map(s=>/(?:19|20)\d{2}/.test(s)?s:s+' '+y[0]):['PYQ '+y[0]];
   qs.push({_row:i+1,paper:g(col.paper)?{id:g(col.paper),no:Number(g(col.pno))||0,total:Number(g(col.ptotal))||0}:undefined,questionId:g(col.qid),chapter:ch||undefined,group:gr,question:g(col.q),images:g(col.img).split(/[;|\n]+/).map(s=>s.trim()).filter(Boolean),optImages:oimgs.slice(0,n),options:opts.slice(0,n),answer:ans,explanation:g(col.ex),exams:ex});}
  return{raw:{subject:info.subject||'',subtitle:info.subtitle||'',groupLabel:info.groupLabel||'',questions:qs}};}
