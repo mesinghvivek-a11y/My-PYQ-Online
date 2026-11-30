@@ -5,7 +5,7 @@ const params=new URLSearchParams(location.search);
 const subjectId=params.get('s')||'polity';
 const unspecified='Unsectioned',unknownYear='Unknown';
 let bank,model;
-function examName(tag){return String(tag?.family||tag?.label||'').trim();}
+function examName(tag){return QMExam.of(tag).trim();}
 function buildCounts(data,exam){
  const sections=new Map(),chapters=new Map(),years=new Set(),totals=new Map();
  const row=name=>({name,counts:new Map(),total:0});

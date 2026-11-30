@@ -63,12 +63,12 @@ function dailyView(){
  minutes.onchange=update;update();row.append(studyButton('Start revision',()=>startFocused(plan())));
 }
 function priorityView(){
- const exams=[...new Set(DATA.questions.flatMap(q=>q.examTags.map(t=>t.family||t.label)))].filter(Boolean).sort();
+ const exams=[...new Set(DATA.questions.flatMap(q=>q.examTags.map(t=>QMExam.of(t))))].filter(Boolean).sort();
  if(!exams.length){studyMessage('This bank has no exam tags.');return;}
  const exam=document.createElement('select'),year=document.createElement('select');exam.setAttribute('aria-label','Exam');year.setAttribute('aria-label','Year');
  exams.forEach(x=>exam.add(new Option(x,x)));studyBody.append(exam,year);const results=document.createElement('div');studyBody.append(results);
  const requested=new URLSearchParams(location.search).get('exam');if(exams.includes(requested))exam.value=requested;
- function tags(q){return q.examTags.filter(t=>(t.family||t.label)===exam.value);}
+ function tags(q){return q.examTags.filter(t=>QMExam.of(t)===exam.value);}
  function draw(){results.replaceChildren();const grouped=new Map();
   for(const q of DATA.questions){if(!tags(q).some(t=>!year.value||yrsOf(t).map(String).includes(year.value)))continue;
    const g=grouped.get(q.chapter)||{qs:[],c:0,w:0};g.qs.push(q);const s=statsFor(q);g.c+=s.c||0;g.w+=s.w||0;grouped.set(q.chapter,g);}
@@ -127,7 +127,7 @@ function collectPapers(subjects){
    if(key==='tag:')continue;
    const g=groups.get(key)||{key,title:explicit?meta.id:name,subjectIds:new Set(),entries:new Map(),totals:new Set(),exam:new Set(),year:new Set(),stage:new Set(),shift:new Set()};
    const shift=String(meta.id||tag.label||'').match(/(?:shift|session)\s*[-:]?\s*(?:[1-9]\d*|[IVX]+\b|morning|evening|afternoon)|\b(?:morning|afternoon|evening)\b/i);
-   g.exam.add(tag.family||tag.label);if(year)g.year.add(String(year));
+   g.exam.add(QMExam.of(tag));if(year)g.year.add(String(year));
    const stage=tag.stage||String(tag.label||'').match(/\b(?:prelims?|preliminary|pre|mains?|interview)\b/i)?.[0];if(stage)g.stage.add(stage);if(shift)g.shift.add(shift[0].toLowerCase());
    const n=explicit?Number(meta.no):0;const slot=n>0?'position:'+n:sid+'/'+q.id;
    const prior=g.entries.get(slot);
